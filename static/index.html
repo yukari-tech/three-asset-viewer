@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>three.js アセット確認システム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #17141C;
+    --panel: #1F1A28;
+    --panel-2: #26202F;
+    --border: #3A3244;
+    --text: #EEEBF2;
+    --text-muted: #A79FB0;
+    --accent: #B9A0E0;
+    --accent-soft: #2A2236;
+    --ok: #7FD9A0;
+    --warn: #E8C97A;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Zen Maru Gothic", "Hiragino Sans", sans-serif;
+    overflow: hidden;
+  }
+  .layout { display: flex; flex-direction: column; height: 100%; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    flex-wrap: wrap;
+  }
+  header h1 {
+    font-size: 14px;
+    font-weight: 700;
+    margin: 0 16px 0 0;
+    white-space: nowrap;
+  }
+  header .badge {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-right: 12px;
+    white-space: nowrap;
+  }
+  button {
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 7px 13px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.active { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  input[type="file"] { display: none; }
+  .spacer { flex: 1; }
+
+  .main { flex: 1; display: flex; min-height: 0; }
+
+  .viewport-wrap { position: relative; flex: 1; min-width: 0; }
+  #viewport { width: 100%; height: 100%; display: block; }
+
+  .drop-hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+    text-align: center;
+    padding: 24px;
+  }
+  .drop-hint.hidden { display: none; }
+
+  .dragging::after {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 2px dashed var(--accent);
+    border-radius: 10px;
+    pointer-events: none;
+  }
+
+  aside {
+    width: 268px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 18px;
+    overflow-y: auto;
+  }
+  .section-label {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-label:not(:first-child) { margin-top: 22px; }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 13px;
+    padding: 5px 0;
+  }
+  .stat-row .label { color: var(--text-muted); }
+  .stat-row .value {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 12.5px;
+  }
+  .stat-row .value.warn { color: var(--warn); }
+  .stat-row .value.ok { color: var(--ok); }
+
+  .empty-note {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.8;
+  }
+
+  .toggle-row { display: flex; flex-direction: column; gap: 8px; }
+  .toggle-row button { width: 100%; text-align: left; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <header>
+    <span class="badge">3D ASSET VIEWER</span>
+    <h1>アセット確認システム</h1>
+    <button id="btn-open">ファイルを開く(.glb / .gltf)</button>
+    <button id="btn-sample-crate">サンプル: クレート</button>
+    <button id="btn-sample-gem">サンプル: ジェム</button>
+    <div class="spacer"></div>
+    <button id="btn-wireframe">ワイヤーフレーム</button>
+    <button id="btn-grid" class="active">グリッド</button>
+    <button id="btn-reset">ビューをリセット</button>
+    <input type="file" id="file-input" accept=".glb,.gltf" />
+  </header>
+
+  <div class="main">
+    <div class="viewport-wrap" id="viewport-wrap">
+      <canvas id="viewport"></canvas>
+      <div class="drop-hint" id="drop-hint">
+        ファイルをここにドラッグ&ドロップ、<br>
+        または上部の「ファイルを開く」/「サンプル」から読み込んでください
+      </div>
+    </div>
+
+    <aside>
+      <p class="section-label">Asset Info</p>
+      <div id="stats">
+        <p class="empty-note">まだ何も読み込まれていません。</p>
+      </div>
+
+      <p class="section-label">About</p>
+      <p class="empty-note">
+        glTF/GLB形式のモデルを読み込み、ポリゴン数・マテリアル構成・スケールをその場で確認できるツールです。
+        アセットがパイプラインに入る前の簡易チェックを想定しています。
+      </p>
+    </aside>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const viewportWrap = document.getElementById("viewport-wrap");
+const canvas = document.getElementById("viewport");
+const dropHint = document.getElementById("drop-hint");
+const statsEl = document.getElementById("stats");
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x17141c);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+camera.position.set(3, 2.4, 4);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambient);
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+keyLight.position.set(4, 6, 5);
+scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0xb9a0e0, 0.5);
+rimLight.position.set(-4, 2, -5);
+scene.add(rimLight);
+
+const grid = new THREE.GridHelper(10, 20, 0x6b4fa0, 0x3a3244);
+scene.add(grid);
+
+let currentModel = null;
+let wireframeOn = false;
+let gridOn = true;
+
+function resize() {
+  const width = viewportWrap.clientWidth;
+  const height = viewportWrap.clientHeight;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+function frameObject(object3d) {
+  const box = new THREE.Box3().setFromObject(object3d);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const radius = Math.max(size.length() * 0.5, 0.01);
+  const distance = radius / Math.sin((camera.fov * Math.PI) / 360) * 1.15;
+
+  controls.target.copy(center);
+  const direction = new THREE.Vector3(1, 0.6, 1).normalize();
+  camera.position.copy(center).add(direction.multiplyScalar(distance));
+  camera.near = Math.max(distance / 100, 0.01);
+  camera.far = Math.max(distance * 100, 100);
+  camera.updateProjectionMatrix();
+  controls.update();
+
+  return { size, center };
+}
+
+function applyWireframe(object3d, enabled) {
+  object3d.traverse((node) => {
+    if (node.isMesh && node.material) {
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((m) => { m.wireframe = enabled; });
+    }
+  });
+}
+
+function computeStats(gltf, fileSizeBytes, fileName) {
+  let vertexCount = 0;
+  let triangleCount = 0;
+  let meshCount = 0;
+  const materials = new Set();
+  const textures = new Set();
+
+  gltf.scene.traverse((node) => {
+    if (node.isMesh) {
+      meshCount += 1;
+      const geom = node.geometry;
+      const posAttr = geom.getAttribute("position");
+      if (posAttr) vertexCount += posAttr.count;
+      if (geom.index) {
+        triangleCount += geom.index.count / 3;
+      } else if (posAttr) {
+        triangleCount += posAttr.count / 3;
+      }
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach((m) => {
+        if (!m) return;
+        materials.add(m.uuid);
+        ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap"].forEach((slot) => {
+          if (m[slot]) textures.add(m[slot].uuid);
+        });
+      });
+    }
+  });
+
+  const box = new THREE.Box3().setFromObject(gltf.scene);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  const rows = [
+    ["ファイル名", fileName],
+    ["ファイルサイズ", formatBytes(fileSizeBytes)],
+    ["メッシュ数", meshCount.toLocaleString()],
+    ["頂点数", Math.round(vertexCount).toLocaleString()],
+    ["三角形数", Math.round(triangleCount).toLocaleString()],
+    ["マテリアル数", materials.size.toLocaleString()],
+    ["テクスチャ数", textures.size.toLocaleString()],
+    ["サイズ(W×H×D)", `${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)}`],
+  ];
+
+  statsEl.innerHTML = rows
+    .map(([label, value]) => `<div class="stat-row"><span class="label">${label}</span><span class="value">${value}</span></div>`)
+    .join("");
+}
+
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return "-";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const loader = new GLTFLoader();
+
+function placeModel(gltf, fileSizeBytes, fileName) {
+  if (currentModel) {
+    scene.remove(currentModel);
+  }
+  currentModel = gltf.scene;
+  scene.add(currentModel);
+  applyWireframe(currentModel, wireframeOn);
+  frameObject(currentModel);
+  computeStats(gltf, fileSizeBytes, fileName);
+  dropHint.classList.add("hidden");
+}
+
+function loadFromUrl(url, fileName) {
+  fetch(url)
+    .then((res) => res.arrayBuffer())
+    .then((buffer) => {
+      loader.parse(buffer, "", (gltf) => placeModel(gltf, buffer.byteLength, fileName));
+    })
+    .catch((err) => {
+      alert("モデルの読み込みに失敗しました: " + err.message);
+    });
+}
+
+function loadFromFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    loader.parse(reader.result, "", (gltf) => placeModel(gltf, file.size, file.name));
+  };
+  reader.onerror = () => alert("ファイルの読み込みに失敗しました");
+  reader.readAsArrayBuffer(file);
+}
+
+// --- UI操作 ---
+
+document.getElementById("btn-open").addEventListener("click", () => {
+  document.getElementById("file-input").click();
+});
+document.getElementById("file-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (file) loadFromFile(file);
+  e.target.value = "";
+});
+document.getElementById("btn-sample-crate").addEventListener("click", () => {
+  loadFromUrl("/samples/SM_Crate_01.glb", "SM_Crate_01.glb");
+});
+document.getElementById("btn-sample-gem").addEventListener("click", () => {
+  loadFromUrl("/samples/SM_Gem_01.glb", "SM_Gem_01.glb");
+});
+document.getElementById("btn-reset").addEventListener("click", () => {
+  if (currentModel) frameObject(currentModel);
+});
+document.getElementById("btn-wireframe").addEventListener("click", (e) => {
+  wireframeOn = !wireframeOn;
+  e.target.classList.toggle("active", wireframeOn);
+  if (currentModel) applyWireframe(currentModel, wireframeOn);
+});
+document.getElementById("btn-grid").addEventListener("click", (e) => {
+  gridOn = !gridOn;
+  e.target.classList.toggle("active", gridOn);
+  grid.visible = gridOn;
+});
+
+["dragover", "dragenter"].forEach((evt) => {
+  viewportWrap.addEventListener(evt, (e) => {
+    e.preventDefault();
+    viewportWrap.classList.add("dragging");
+  });
+});
+["dragleave", "dragend"].forEach((evt) => {
+  viewportWrap.addEventListener(evt, () => viewportWrap.classList.remove("dragging"));
+});
+viewportWrap.addEventListener("drop", (e) => {
+  e.preventDefault();
+  viewportWrap.classList.remove("dragging");
+  const file = e.dataTransfer.files[0];
+  if (file) loadFromFile(file);
+});
+</script>
+</body>
+</html>
